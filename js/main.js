@@ -28,6 +28,13 @@
     menu: '<svg viewBox="0 0 448 512" fill="currentColor"><path d="M16 132h416c8.837 0 16-7.163 16-16V76c0-8.837-7.163-16-16-16H16C7.163 60 0 67.163 0 76v40c0 8.837 7.163 16 16 16zm0 160h416c8.837 0 16-7.163 16-16v-40c0-8.837-7.163-16-16-16H16c-8.837 0-16 7.163-16 16v40c0 8.837 7.163 16 16 16zm0 160h416c8.837 0 16-7.163 16-16v-40c0-8.837-7.163-16-16-16H16c-8.837 0-16 7.163-16 16v40c0 8.837 7.163 16 16 16z"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
     logo: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-4.97 0-9 4.03-9 9 0 4.17 2.84 7.67 6.69 8.69L12 22l2.31-2.31C18.16 18.67 21 15.17 21 11c0-4.97-4.03-9-9-9zm0 2c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.3c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>',
+    figma:
+      '<svg viewBox="0 0 38 57" fill="none"><path d="M19 28.5A9.5 9.5 0 1 1 28.5 19 9.5 9.5 0 0 1 19 28.5Z" fill="#1ABCFE"/><path d="M9.5 47.5A9.5 9.5 0 0 1 19 38v9.5a9.5 9.5 0 0 1-9.5 0Z" fill="#0ACF83"/><path d="M19 0v19h9.5a9.5 9.5 0 1 0 0-19H19Z" fill="#FF7262"/><path d="M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5Z" fill="#F24E1E"/><path d="M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5Z" fill="#A259FF"/></svg>',
+    external:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+    arrowRight:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
   };
 
   /* ---------------- Helpers ---------------- */
@@ -54,12 +61,12 @@
   function socialLinks() {
     return [
       { key: "email", href: bio.email ? `mailto:${bio.email}` : "" },
-      { key: "facebook", href: bio.facebook },
       { key: "linkedin", href: bio.linkedin },
       { key: "medium", href: bio.medium },
       { key: "instagram", href: bio.instagram },
       { key: "twitter", href: bio.twitter },
       { key: "github", href: bio.github },
+      { key: "facebook", href: bio.facebook },
     ].filter((s) => s.href);
   }
 
@@ -290,37 +297,200 @@
 
   /* ---------------- Projects ---------------- */
   const projects = data.Projects || [];
-  $("#projectsContainer").innerHTML = projects
-    .map(
-      (p, i) => `
-      <article class="project-card" data-index="${i}" tabindex="0" role="button" aria-label="Open ${escapeHTML(p.title)}">
-        ${p.image ? `<img class="project-image" src="${escapeHTML(p.image)}" alt="" loading="lazy" />` : ""}
-        <div class="project-details">
-          <div class="project-title">${escapeHTML(p.title)}</div>
-          ${p.date ? `<div class="project-date">${escapeHTML(p.date)}</div>` : ""}
-          <div class="project-desc">${escapeHTML(p.description)}</div>
-        </div>
-        ${
-          p.member && p.member.length
-            ? `<div class="members">${p.member.map((m) => imageOrInitials(m.img, m.name, "avatar")).join("")}</div>`
-            : ""
-        }
-        <div class="tags">${(p.tags || []).map((t) => `<span class="tag">${escapeHTML(t)}</span>`).join("")}</div>
-      </article>`
-    )
-    .join("");
+  const projectsContainer = $("#projectsContainer");
+  const projectFiltersEl = $("#projectFilters");
+
+  const CATEGORY_META = [
+    { key: "all", label: "All" },
+    { key: "web", label: "Web Apps" },
+    { key: "mobile", label: "Mobile Apps" },
+    { key: "uiux", label: "UI/UX Design", icon: ICONS.figma },
+  ];
+
+  const CATEGORY_LABELS = {
+    uiux: "UI/UX Design",
+    mobile: "Mobile App",
+    web: "Web App",
+  };
+
+  let activeCategory = "all";
+
+  function isRealFigmaUrl(url) {
+    return /^https?:\/\/(www\.)?figma\.com\/(file|design|proto|board)\//i.test(url || "");
+  }
+
+  function renderProjectPreview(p, isModal = false) {
+    if (!p.image) return "";
+    const mediaClass = isModal ? "modal-media" : "project-media";
+    const imgClass = isModal ? "modal-image" : "project-image";
+    return `
+      <div class="${mediaClass}">
+        <img class="${imgClass}" src="${escapeHTML(p.image)}" alt="${escapeHTML(p.title)}" loading="lazy" />
+      </div>`;
+  }
+
+  function renderFilters() {
+    if (!projectFiltersEl) return;
+    const counts = {
+      all: projects.length,
+      web: projects.filter((p) => (p.category || "web") === "web").length,
+      mobile: projects.filter((p) => p.category === "mobile").length,
+      uiux: projects.filter((p) => p.category === "uiux").length,
+    };
+
+    projectFiltersEl.innerHTML = CATEGORY_META.filter((c) => c.key === "all" || counts[c.key] > 0)
+      .map(
+        (c) => `
+        <button
+          type="button"
+          class="filter-btn ${activeCategory === c.key ? "active" : ""}"
+          data-category="${c.key}"
+          role="tab"
+          aria-selected="${activeCategory === c.key}"
+        >
+          ${c.icon ? `<span class="filter-icon">${c.icon}</span>` : ""}
+          <span>${escapeHTML(c.label)}</span>
+          <span class="filter-count">${counts[c.key]}</span>
+        </button>`
+      )
+      .join("");
+  }
+
+  function renderProjects() {
+    if (!projectsContainer) return;
+    const indexed = projects.map((p, origIndex) => ({ p, origIndex }));
+    const filtered =
+      activeCategory === "all"
+        ? indexed
+        : indexed.filter(({ p }) => (p.category || "web") === activeCategory);
+
+    if (!filtered.length) {
+      projectsContainer.innerHTML = `<p class="projects-empty">No projects in this category yet.</p>`;
+      return;
+    }
+
+    projectsContainer.innerHTML = filtered
+      .map(({ p, origIndex }, idx) => {
+        const allTags = p.tags || [];
+        const visibleTags = allTags.slice(0, 4);
+        const extraCount = allTags.length - visibleTags.length;
+        const cat = p.category || "web";
+        const catLabel = CATEGORY_LABELS[cat] || "Project";
+        const isUiux = cat === "uiux";
+        const hasActions = Boolean(p.figma || p.webapp || p.adminWebapp || p.github || p.adminGithub);
+
+        return `
+        <article
+          class="project-card ${isUiux ? "is-uiux" : ""}"
+          data-index="${origIndex}"
+          style="--card-delay: ${idx * 55}ms"
+          tabindex="0"
+          role="button"
+          aria-label="Open ${escapeHTML(p.title)}"
+        >
+          ${renderProjectPreview(p, false)}
+          <div class="project-card-body">
+            <div class="project-details">
+              <div class="project-meta-row">
+                <span class="project-badge ${isUiux ? "badge-uiux" : ""}">
+                  ${isUiux ? ICONS.figma : ""}
+                  <span>${escapeHTML(catLabel)}</span>
+                </span>
+                ${p.date ? `<span class="project-date">${escapeHTML(p.date)}</span>` : ""}
+              </div>
+              <div class="project-title">${escapeHTML(p.title)}</div>
+              <div class="project-desc">${escapeHTML(p.description)}</div>
+            </div>
+            ${
+              p.member && p.member.length
+                ? `<div class="members">${p.member.map((m) => imageOrInitials(m.img, m.name, "avatar")).join("")}</div>`
+                : ""
+            }
+            <div class="tags">
+              ${visibleTags.map((t) => `<span class="tag">${escapeHTML(t)}</span>`).join("")}
+              ${extraCount > 0 ? `<span class="tag tag-more">+${extraCount}</span>` : ""}
+            </div>
+            <div class="project-footer">
+              <div class="project-actions">
+                ${
+                  p.figma
+                    ? `<a class="card-action-btn figma-btn" href="${escapeHTML(p.figma)}" target="_blank" rel="noopener">${ICONS.figma}<span>Open in Figma</span></a>`
+                    : ""
+                }
+                ${
+                  p.webapp
+                    ? `<a class="card-action-btn live-btn" href="${escapeHTML(p.webapp)}" target="_blank" rel="noopener">${ICONS.external}<span>Live</span></a>`
+                    : ""
+                }
+                ${
+                  p.adminWebapp
+                    ? `<a class="card-action-btn admin-btn" href="${escapeHTML(p.adminWebapp)}" target="_blank" rel="noopener">${ICONS.external}<span>Admin</span></a>`
+                    : ""
+                }
+                ${
+                  p.github
+                    ? `<a class="card-action-btn code-btn" href="${escapeHTML(p.github)}" target="_blank" rel="noopener">${ICONS.github}<span>${p.adminGithub ? "Frontend" : "Code"}</span></a>`
+                    : ""
+                }
+                ${
+                  p.adminGithub
+                    ? `<a class="card-action-btn code-btn" href="${escapeHTML(p.adminGithub)}" target="_blank" rel="noopener">${ICONS.github}<span>Admin Code</span></a>`
+                    : ""
+                }
+              </div>
+              <span class="card-more ${hasActions ? "" : "only-more"}">Details ${ICONS.arrowRight}</span>
+            </div>
+          </div>
+        </article>`;
+      })
+      .join("");
+  }
+
+  if (projectFiltersEl) {
+    projectFiltersEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".filter-btn");
+      if (!btn) return;
+      const next = btn.dataset.category || "all";
+      if (next === activeCategory) return;
+      activeCategory = next;
+      renderFilters();
+      renderProjects();
+    });
+  }
+
+  renderFilters();
+  renderProjects();
 
   /* ---------------- Project modal ---------------- */
   const modal = $("#projectModal");
   const modalContent = $("#modalContent");
 
   function openModal(p) {
+    if (!p) return;
+    const cat = p.category || "web";
+    const catLabel = CATEGORY_LABELS[cat] || "Project";
+    const canEmbedFigma = isRealFigmaUrl(p.figma);
+
     modalContent.innerHTML = `
-      ${p.image ? `<img class="modal-image" src="${escapeHTML(p.image)}" alt="" />` : ""}
+      ${renderProjectPreview(p, true)}
+      <div class="modal-meta-row">
+        <span class="modal-category-badge ${cat === "uiux" ? "is-uiux" : ""}">
+          ${cat === "uiux" ? ICONS.figma : ""}
+          <span>${escapeHTML(catLabel)}</span>
+        </span>
+        ${p.date ? `<span class="modal-date">${escapeHTML(p.date)}</span>` : ""}
+      </div>
       <div class="modal-title">${escapeHTML(p.title)}</div>
-      ${p.date ? `<div class="modal-date">${escapeHTML(p.date)}</div>` : ""}
       <div class="modal-tags">${(p.tags || []).map((t) => `<span class="modal-tag">${escapeHTML(t)}</span>`).join("")}</div>
       <div class="modal-desc">${escapeHTML(p.description)}</div>
+      ${
+        p.highlights && p.highlights.length
+          ? `<div class="modal-label">Key Highlights</div>
+             <ul class="modal-highlights">
+               ${p.highlights.map((h) => `<li>${escapeHTML(h)}</li>`).join("")}
+             </ul>`
+          : ""
+      }
       ${
         p.member && p.member.length
           ? `<div class="modal-label">Members</div>
@@ -339,13 +509,74 @@
           : ""
       }
       ${
-        p.github || p.webapp
+        canEmbedFigma
+          ? `<div class="modal-figma-preview-wrap">
+               <button type="button" class="figma-embed-toggle" id="figmaEmbedToggle" aria-expanded="false">
+                 ${ICONS.play}
+                 <span>Live Figma Preview</span>
+               </button>
+               <div class="modal-figma-embed" id="modalFigmaEmbed" hidden></div>
+             </div>`
+          : ""
+      }
+      ${
+        p.figma || p.prototype || p.webapp || p.adminWebapp || p.github || p.adminGithub
           ? `<div class="modal-buttons">
-              ${p.github ? `<a class="modal-btn dull" href="${escapeHTML(p.github)}" target="_blank" rel="noopener">View Code</a>` : ""}
-              ${p.webapp ? `<a class="modal-btn" href="${escapeHTML(p.webapp)}" target="_blank" rel="noopener">View Live App</a>` : ""}
+              ${
+                p.figma
+                  ? `<a class="modal-btn figma" href="${escapeHTML(p.figma)}" target="_blank" rel="noopener">${ICONS.figma}<span>Open in Figma</span>${ICONS.external}</a>`
+                  : ""
+              }
+              ${
+                p.prototype
+                  ? `<a class="modal-btn dull" href="${escapeHTML(p.prototype)}" target="_blank" rel="noopener">${ICONS.play}<span>Interactive Prototype</span></a>`
+                  : ""
+              }
+              ${
+                p.webapp
+                  ? `<a class="modal-btn" href="${escapeHTML(p.webapp)}" target="_blank" rel="noopener">${ICONS.external}<span>${p.adminWebapp ? "Live Frontend" : "View Live App"}</span></a>`
+                  : ""
+              }
+              ${
+                p.adminWebapp
+                  ? `<a class="modal-btn admin" href="${escapeHTML(p.adminWebapp)}" target="_blank" rel="noopener">${ICONS.external}<span>Live Admin</span></a>`
+                  : ""
+              }
+              ${
+                p.github
+                  ? `<a class="modal-btn dull" href="${escapeHTML(p.github)}" target="_blank" rel="noopener">${ICONS.github}<span>${p.adminGithub ? "Frontend Code" : "View Code"}</span></a>`
+                  : ""
+              }
+              ${
+                p.adminGithub
+                  ? `<a class="modal-btn dull" href="${escapeHTML(p.adminGithub)}" target="_blank" rel="noopener">${ICONS.github}<span>Admin Code</span></a>`
+                  : ""
+              }
             </div>`
           : ""
       }`;
+
+    if (canEmbedFigma) {
+      const toggleBtn = $("#figmaEmbedToggle");
+      const embedBox = $("#modalFigmaEmbed");
+      toggleBtn?.addEventListener("click", () => {
+        const willOpen = embedBox.hasAttribute("hidden");
+        if (willOpen) {
+          if (!embedBox.dataset.loaded) {
+            embedBox.innerHTML = `<iframe src="https://www.figma.com/embed?embed_host=share&url=${encodeURIComponent(p.figma)}" allowfullscreen loading="lazy" title="${escapeHTML(p.title)} Figma preview"></iframe>`;
+            embedBox.dataset.loaded = "true";
+          }
+          embedBox.removeAttribute("hidden");
+          toggleBtn.setAttribute("aria-expanded", "true");
+          toggleBtn.classList.add("active");
+        } else {
+          embedBox.setAttribute("hidden", "");
+          toggleBtn.setAttribute("aria-expanded", "false");
+          toggleBtn.classList.remove("active");
+        }
+      });
+    }
+
     modal.classList.add("open");
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
@@ -355,13 +586,16 @@
     modal.classList.remove("open");
     modal.setAttribute("aria-hidden", "true");
     document.body.style.overflow = "";
+    modalContent.innerHTML = "";
   }
 
-  $("#projectsContainer").addEventListener("click", (e) => {
+  projectsContainer.addEventListener("click", (e) => {
+    if (e.target.closest("a")) return;
     const card = e.target.closest(".project-card");
     if (card) openModal(projects[Number(card.dataset.index)]);
   });
-  $("#projectsContainer").addEventListener("keydown", (e) => {
+  projectsContainer.addEventListener("keydown", (e) => {
+    if (e.target.closest("a")) return;
     const card = e.target.closest(".project-card");
     if (card && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
@@ -376,62 +610,316 @@
     if (e.key === "Escape" && modal.classList.contains("open")) closeModal();
   });
 
-  /* ---------------- Contact form ---------------- */
-  const contactForm = $("#contactForm");
-  const contactSubmit = $("#contactSubmit");
-  const contactStatus = $("#contactStatus");
-  if (contactForm && bio.email) {
-    contactForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(contactForm);
-      const message = String(fd.get("message") || "").trim();
-      if (!message) return;
+  /* ---------------- Contact ---------------- */
+  const contactEmail = $("#contactEmail");
+  const contactEmailText = $("#contactEmailText");
+  const contactLinkedin = $("#contactLinkedin");
+  const contactGithub = $("#contactGithub");
 
-      const openGmailFallback = (notice) => {
-        const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(bio.email)}&su=${encodeURIComponent("Portfolio Message")}&body=${encodeURIComponent(message)}`;
-        window.open(gmailUrl, "_blank", "noopener");
-        contactStatus.className = "contact-status info";
-        contactStatus.textContent = notice;
+  const emailAddr = bio.email || "disethmi@gmail.com";
+  if (contactEmail) contactEmail.href = `mailto:${emailAddr}`;
+  if (contactEmailText) contactEmailText.textContent = emailAddr;
+
+  if (contactLinkedin) {
+    if (bio.linkedin) contactLinkedin.href = bio.linkedin;
+    else contactLinkedin.style.display = "none";
+  }
+  if (contactGithub) {
+    if (bio.github) contactGithub.href = bio.github;
+    else contactGithub.style.display = "none";
+  }
+
+  /* ---------------- Animations (Splash, Progress, Constellation & Drops, Scroll Reveal) ---------------- */
+  const prefersReducedMotion =
+    Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  (function initIntroSplash() {
+    const splash = $("#introSplash");
+    const hero = $(".hero");
+    if (hero && !prefersReducedMotion) hero.classList.add("hero-animate");
+
+    const revealHero = () => {
+      if (hero) {
+        requestAnimationFrame(() => hero.classList.add("hero-ready"));
+      }
+    };
+
+    if (!splash) {
+      revealHero();
+      return;
+    }
+
+    if (prefersReducedMotion) {
+      splash.remove();
+      revealHero();
+      return;
+    }
+
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      splash.classList.add("done");
+      revealHero();
+      setTimeout(() => splash.remove(), 600);
+    };
+
+    splash.addEventListener("click", dismiss);
+    setTimeout(dismiss, 950);
+  })();
+
+  (function initScrollProgress() {
+    const bar = $("#scrollProgress");
+    if (!bar) return;
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const doc = document.documentElement;
+      const maxScroll = doc.scrollHeight - window.innerHeight;
+      const pct = maxScroll > 0 ? Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100)) : 0;
+      bar.style.width = `${pct.toFixed(2)}%`;
+    };
+    update();
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(update);
+        }
+      },
+      { passive: true }
+    );
+  })();
+
+  (function initGlobalParticles() {
+    const canvas = $("#bgParticles");
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext("2d");
+
+    const LINK_DIST = 145;
+    const CURSOR_DIST = 165;
+    const DARK_PALETTE = [
+      [133, 76, 230],
+      [192, 38, 211],
+      [56, 189, 248],
+    ];
+    const LIGHT_PALETTE = [
+      [190, 26, 219],
+      [124, 58, 237],
+      [236, 72, 153],
+    ];
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let particles = [];
+    let rafId = null;
+    const mouse = { x: null, y: null };
+
+    function getPalette() {
+      return document.documentElement.getAttribute("data-theme") === "light" ? LIGHT_PALETTE : DARK_PALETTE;
+    }
+
+    function makeParticle(fromTop = false) {
+      const isDrop = Math.random() < 0.34;
+      const colorIndex = Math.floor(Math.random() * 3);
+      return {
+        x: Math.random() * width,
+        y: fromTop ? -10 : Math.random() * height,
+        vx: isDrop ? (Math.random() - 0.5) * 0.24 : (Math.random() - 0.5) * 0.45,
+        vy: isDrop ? 0.45 + Math.random() * 0.55 : (Math.random() - 0.5) * 0.45,
+        r: isDrop ? 1.8 + Math.random() * 1.6 : 1.3 + Math.random() * 1.4,
+        isDrop,
+        colorIndex,
       };
+    }
 
-      // Local file:// preview cannot call external form APIs directly — open Gmail compose with message pre-filled
-      if (window.location.protocol === "file:") {
-        openGmailFallback("Opened Gmail with your message! Direct one-click sending works automatically once hosted on Vercel.");
+    function syncParticleCount() {
+      const targetCount = width < 768 ? 28 : 56;
+      if (particles.length < targetCount) {
+        while (particles.length < targetCount) particles.push(makeParticle(false));
+      } else if (particles.length > targetCount) {
+        particles.length = targetCount;
+      }
+    }
+
+    function resize() {
+      width = Math.max(window.innerWidth, 320);
+      height = Math.max(window.innerHeight, 320);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      syncParticleCount();
+    }
+
+    function drawFrame(step = true) {
+      ctx.clearRect(0, 0, width, height);
+      const palette = getPalette();
+
+      if (step) {
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+
+          if (p.isDrop) {
+            if (p.y > height + 12) {
+              p.y = -10;
+              p.x = Math.random() * width;
+            }
+            if (p.x < -10) p.x = width + 10;
+            else if (p.x > width + 10) p.x = -10;
+          } else {
+            if (p.x < 0 || p.x > width) p.vx *= -1;
+            if (p.y < 0 || p.y > height) p.vy *= -1;
+            p.x = Math.max(0, Math.min(width, p.x));
+            p.y = Math.max(0, Math.min(height, p.y));
+          }
+        }
+      }
+
+      // Connect constellation nodes
+      for (let i = 0; i < particles.length; i++) {
+        const a = particles[i];
+        const [ar, ag, ab] = palette[a.colorIndex];
+        for (let j = i + 1; j < particles.length; j++) {
+          const b = particles[j];
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (dist < LINK_DIST) {
+            const alpha = (1 - dist / LINK_DIST) * 0.24;
+            ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+
+        // Interactive cursor web
+        if (mouse.x !== null && mouse.y !== null) {
+          const mDist = Math.hypot(a.x - mouse.x, a.y - mouse.y);
+          if (mDist < CURSOR_DIST) {
+            const alpha = (1 - mDist / CURSOR_DIST) * 0.36;
+            ctx.strokeStyle = `rgba(${ar}, ${ag}, ${ab}, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(mouse.x, mouse.y);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Draw glowing drops and constellation nodes
+      for (const p of particles) {
+        const [r, g, b] = palette[p.colorIndex];
+        if (p.isDrop) {
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.14)`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${p.isDrop ? 0.72 : 0.58})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function loop() {
+      if (document.hidden) {
+        rafId = null;
         return;
       }
+      drawFrame(true);
+      rafId = requestAnimationFrame(loop);
+    }
 
-      contactSubmit.disabled = true;
-      contactSubmit.textContent = "Sending...";
-      contactStatus.className = "contact-status info";
-      contactStatus.textContent = "";
-
-      try {
-        const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(bio.email)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({
-            _subject: "New message from your portfolio",
-            message,
-          }),
-        });
-        const result = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(result.message || "Request failed");
-
-        if (result.success === "true" || result.success === true) {
-          contactForm.reset();
-          contactStatus.className = "contact-status success";
-          contactStatus.textContent = "Message sent successfully! Thank you for reaching out.";
-        } else {
-          contactStatus.className = "contact-status info";
-          contactStatus.textContent =
-            result.message || "One-time setup: check your inbox to activate the form, then send again.";
-        }
-      } catch (err) {
-        openGmailFallback("Could not send directly — opened Gmail with your message pre-filled.");
-      } finally {
-        contactSubmit.disabled = false;
-        contactSubmit.textContent = "Send";
-      }
+    resize();
+    window.addEventListener("resize", () => {
+      resize();
+      if (prefersReducedMotion || document.hidden) drawFrame(false);
     });
-  }
+
+    window.addEventListener(
+      "mousemove",
+      (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+      },
+      { passive: true }
+    );
+    document.addEventListener("mouseleave", () => {
+      mouse.x = null;
+      mouse.y = null;
+    });
+
+    if (prefersReducedMotion) {
+      drawFrame(false);
+      return;
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !rafId) loop();
+    });
+
+    loop();
+  })();
+
+  (function initScrollReveal() {
+    const groups = [
+      { selector: ".section-title, .section-desc, .project-filters", classes: ["reveal"], step: 70 },
+      { selector: ".skill-card", classes: ["reveal", "reveal-pop"], step: 80 },
+      { selector: "#experienceTimeline .timeline-item", classes: ["reveal", "reveal-right"], step: 90 },
+      { selector: "#educationTimeline .timeline-item", classes: ["reveal", "reveal-left"], step: 90 },
+    ];
+
+    const targets = [];
+    groups.forEach(({ selector, classes, step }) => {
+      document.querySelectorAll(selector).forEach((el, idx) => {
+        el.classList.add(...classes);
+        el.style.setProperty("--reveal-delay", `${Math.min(idx * step, 320)}ms`);
+        targets.push(el);
+      });
+    });
+
+    const contactPairs = [
+      { el: $(".contact-heading"), classes: ["reveal", "reveal-pop"], delay: "0ms" },
+      { el: $(".contact-copy"), classes: ["reveal"], delay: "100ms" },
+      { el: $(".contact-email"), classes: ["reveal", "reveal-pop"], delay: "200ms" },
+    ];
+    contactPairs.forEach(({ el, classes, delay }) => {
+      if (!el) return;
+      el.classList.add(...classes);
+      el.style.setProperty("--reveal-delay", delay);
+      targets.push(el);
+    });
+
+    const markVisible = (el) => {
+      el.classList.add("is-visible");
+      setTimeout(() => {
+        el.style.setProperty("--reveal-delay", "0ms");
+      }, 750);
+    };
+
+    if (prefersReducedMotion || !("IntersectionObserver" in window)) {
+      targets.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          markVisible(entry.target);
+          observer.unobserve(entry.target);
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+    );
+
+    targets.forEach((el) => observer.observe(el));
+  })();
 })();
